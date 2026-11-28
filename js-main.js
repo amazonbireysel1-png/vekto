@@ -65,7 +65,7 @@ class App {
     const t = themeById(this.save.data.themes.active);
     // Siyah ok modu: aynı ilerleme, yalnızca görünüm değişir
     const night = !!this.save.data.settings.night;
-    if (this.save.data.settings.blackArrows) return { ...t, mono: night ? '#B4B9C2' : '#15161A', pastel: false, black: true };
+    if (this.save.data.settings.blackArrows) return { ...t, mono: night ? '#ECEDEF' : '#15161A', pastel: false, black: true };
     return night && t.mono ? { ...t, mono: nightMono(t.mono) } : t;
   }
 
