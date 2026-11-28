@@ -378,7 +378,7 @@ export class BoardRenderer {
     const far = Math.hypot(this.W, this.H) + this.cell * 4;
     const x1 = x0 + DX[d] * far, y1 = y0 + DY[d] * far;
     g.save();
-    g.strokeStyle = solid ? '#C9CDD4' : this.colors[i]; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = solid ? (document.documentElement.classList.contains('night') ? '#2A2D34' : '#C9CDD4') : this.colors[i]; g.lineCap = 'round'; g.lineJoin = 'round';
     g.globalAlpha = solid ? 1 : alpha;
     g.lineWidth = Math.max(2, this.cell * 0.11);
     if (!solid) g.setLineDash([Math.max(4, this.cell * 0.28), Math.max(5, this.cell * 0.3)]);
