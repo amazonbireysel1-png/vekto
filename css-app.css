@@ -480,7 +480,7 @@ svg { display: block; }
 @keyframes level-flash { 0% { opacity: 0; } 35% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .level-flash { animation-duration: 1.5s; } }
 /* Mega: alevli giriş yazısı */
-.level-flash.mega-fire { animation: mf-wrap 2.6s ease-in-out forwards; align-content: center; justify-items: center; background: radial-gradient(ellipse at 50% 55%, rgba(255,90,0,0.28), rgba(255,255,255,0) 62%); }
+.level-flash.mega-fire { overflow: hidden; animation: mf-wrap 2.6s ease-in-out forwards; align-content: center; justify-items: center; background: radial-gradient(ellipse at 50% 55%, rgba(255,90,0,0.28), rgba(255,255,255,0) 62%); }
 @keyframes mf-wrap { 0% { opacity: 0; } 18% { opacity: 1; } 78% { opacity: 1; } 100% { opacity: 0; } }
 .mega-fire .mf-text {
   grid-area: 1 / 1; font-size: clamp(30px, calc(90vw / (var(--n, 4) * 0.62)), 104px); white-space: nowrap; width: max-content; max-width: none; justify-self: center; font-weight: 900; letter-spacing: 0.01em; line-height: 1.25; padding: 0.05em 0.12em 0.12em;
@@ -491,7 +491,7 @@ svg { display: block; }
 }
 .mega-fire .mf-sub { grid-area: 1 / 1; margin-top: clamp(124px, 35vw, 190px); font-size: clamp(15px, 4.6vw, 22px); font-weight: 800; letter-spacing: 0.1em; line-height: 1.35; text-align: center; max-width: 92%; color: #C21800; animation: mf-pop 2.6s ease-out both, mf-warn 0.5s ease-in-out infinite alternate; }
 @keyframes mf-warn { 0% { opacity: 0.55; } 100% { opacity: 1; } }
-.mega-fire .mf-glow { grid-area: 1 / 1; width: 120%; height: 40%; background: radial-gradient(closest-side, rgba(255,140,0,0.55), rgba(255,60,0,0)); filter: blur(14px); animation: mf-breath 0.9s ease-in-out infinite alternate; }
+.mega-fire .mf-glow { grid-area: 1 / 1; width: 88%; height: 40%; background: radial-gradient(closest-side, rgba(255,140,0,0.55), rgba(255,60,0,0)); filter: blur(14px); animation: mf-breath 0.9s ease-in-out infinite alternate; }
 @keyframes mf-flame { 0% { background-position: 0 0; transform: translateY(0) skewX(0deg); } 100% { background-position: 0 40%; transform: translateY(-2px) skewX(-1.5deg); } }
 @keyframes mf-pop { 0% { transform: scale(0.4); } 22% { transform: scale(1.12); } 34% { transform: scale(1); } 100% { transform: scale(1.04); } }
 @keyframes mf-breath { 0% { opacity: 0.55; transform: scaleX(0.92); } 100% { opacity: 1; transform: scaleX(1.06); } }
