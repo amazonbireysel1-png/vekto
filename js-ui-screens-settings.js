@@ -30,7 +30,7 @@ export function settingsScreen(app) {
           <div class="section-title">${t('Görünüm')}</div>
           <div class="set-list">
             ${row('night', icon.moon, t('Gece modu'), t('Karanlıkta gözü yormayan koyu görünüm'))}
-            ${row('blackArrows', icon.arrowUp, t('Siyah oklar'), t('Tüm oklar siyah olur. İlerleme ve puanlar aynı, ayrı oyun değil'))}
+            ${row('blackArrows', icon.arrowUp, s.night ? t('Beyaz oklar') : t('Siyah oklar'), s.night ? t('Tüm oklar beyaz olur. İlerleme ve puanlar aynı, ayrı oyun değil') : t('Tüm oklar siyah olur. İlerleme ve puanlar aynı, ayrı oyun değil'))}
           </div>
           <div class="section-title">${t('Dil')}</div>
           <div class="set-list">
