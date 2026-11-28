@@ -29,7 +29,7 @@ export class BoardRenderer {
   destroy() { this.ro.disconnect(); this.anim.clear(); }
 
   /** Sıradaki (hatalı dokunulmuş) ok rengi: siyah modda açık gri, böylece normal siyah oklardan ayrılır. */
-  get queuedColor() { return this.theme?.black ? '#9BA1AA' : P.queued; }
+  get queuedColor() { return this.theme?.black ? '#5F656F' : P.queued; }
   setTheme(theme) { this.theme = theme; if (this.level) this.computeColors(); this.anim.wake(); }
 
   setLevel(level, state) {
@@ -464,7 +464,7 @@ export class BoardRenderer {
       if (v.warn[i] > 0) this.drawSnake(g, i, lw * 3.8, '#F2A93B', Math.min(1, v.a[i]) * (0.3 + 0.4 * Math.abs(Math.sin(v.warn[i] * Math.PI * 4))));
       if (v.flash[i] > 0) this.drawSnake(g, i, lw * 3, this.queuedColor, v.flash[i] * 0.3);
       const hitMode = (v.queued[i] > 0 || v.hit[i] > 0) && this.theme?.black && !v.flying[i];
-      this.drawSnake(g, i, lw * (1 + v.press[i] * 0.35), hitMode ? (P.queued === '#ECEDEF' || document.documentElement.classList.contains('night') ? '#9AA0AA' : '#15161A') : v.queued[i] ? this.queuedColor : this.colors[i], v.a[i], hitMode);
+      this.drawSnake(g, i, lw * (1 + v.press[i] * 0.35), hitMode ? (P.queued === '#ECEDEF' || document.documentElement.classList.contains('night') ? '#5F656F' : '#15161A') : v.queued[i] ? this.queuedColor : this.colors[i], v.a[i], hitMode);
     }
 
     for (const gl of this.glides.values()) {
