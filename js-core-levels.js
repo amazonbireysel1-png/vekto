@@ -37,7 +37,7 @@ const KIND_D = { easy: 0.12, medium: 0.4, hard: 0.72, ultra: 0.95, mega: 0.98 };
 //   dalga başı 151+:   1 Kolay, 2 Orta, 2 Zor, 2 Ultra zor
 const MIX_25_30 = ['medium', 'easy', 'hard', 'medium', 'hard', 'easy'];
 function buildKinds() {
-  const ks = [null];
+  const ks = [null], base = [null], tiers = [null];
   for (let n = 1; n <= MAX_LEVEL; n++) {
     let k;
     if (n <= 8) k = 'easy';
@@ -50,19 +50,26 @@ function buildKinds() {
       const pos = (n - 31) % WAVE;
       k = kinds[pos];
       if (kinds === WAVE_KINDS && k === 'ultra' && n <= 60 && wave % 2 === 1) k = 'hard';
-      // Mega: 65. bölümden itibaren her 3 dalgada bir, dalganın son Ultra zor yerine gelir (oklar kayar)
-      if (k === 'ultra' && pos === WAVE - 1 && wave >= 4 && (wave - 4) % 3 === 0) k = 'mega';
+      // Mega: 59. bölümlük dalgadan itibaren her 3 dalgada bir. Kendi zorluğundaki bir bölümün yerine geçer:
+      // Mega Orta = dalganın 2. Orta'sı, Mega Zor = dalganın 2. Zor'u, Mega Ultra zor = dalganın son Ultra zor'u (oklar kayar)
+      if (wave >= 4 && (wave - 4) % 3 === 0) {
+        const mi = (wave - 4) / 3, tr = mi < 10 ? 'orta' : mi < 21 ? 'zor' : 'ultra';
+        const at = tr === 'orta' ? 2 : tr === 'zor' ? (kinds === WAVE_KINDS_B ? 5 : 4) : WAVE - 1;
+        if (pos === at) { base.push(k); k = 'mega'; tiers.push(tr); ks.push(k); continue; }
+      }
     }
+    base.push(k); tiers.push(null);
     ks.push(k);
   }
-  return ks;
+  return { ks, base, tiers };
 }
-const KINDS = buildKinds();
+const BUILT = buildKinds();
+const KINDS = BUILT.ks, BASE_KINDS = BUILT.base, MEGA_TIERS = BUILT.tiers;
 // Her türün kendi sırası: şekil havuzunda ve boyut artışında kullanılır
 const KIND_IDX = (() => {
   const c = { easy: 0, medium: 0, tall: 0 }, out = [0];
   for (let n = 1; n <= MAX_LEVEL; n++) {
-    const g = KINDS[n] === 'hard' || KINDS[n] === 'ultra' || KINDS[n] === 'mega' ? 'tall' : KINDS[n];
+    const g = BASE_KINDS[n] === 'hard' || BASE_KINDS[n] === 'ultra' ? 'tall' : BASE_KINDS[n];
     out.push(n <= 3 ? 0 : c[g]++);
   }
   return out;
@@ -84,11 +91,7 @@ export const DIFFICULTY_LABELS = [
 ];
 export function difficultyLabel(d) { return DIFFICULTY_LABELS.find((l) => d <= l.max); }
 /** Mega kademesi: 65'ten başlayarak Mega Orta → Mega Zor → Mega Ultra zor (21 bölümde bir gelmeye devam eder). */
-export function megaTier(n) {
-  if (kindOf(n) !== 'mega') return null;
-  const idx = Math.round((n - 65) / 21);
-  return idx < 10 ? 'orta' : idx < 21 ? 'zor' : 'ultra';
-}
+export function megaTier(n) { return MEGA_TIERS[n] || null; }
 const MEGA_LABELS = {
   orta: { name: t('Mega Orta'), tone: 'lav', key: 'mega' },
   zor: { name: t('Mega Zor'), tone: 'lav', key: 'mega' },
