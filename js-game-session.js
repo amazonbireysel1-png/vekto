@@ -144,6 +144,11 @@ export class Session {
     if (this.finished) return null;
     // Oklar azaldıkça hareket azalır: yarıdan fazla ok varken 3, yarıdan sonra 2, %25'ten sonra 1, son 6 okta hareket yok
     const left = this.state.aliveCount, total = this.level.n;
+    if (this.level.meta.megaTier === 'orta') {
+      // Mega Orta: yarıdan fazla ok varken 2 ok, yarıdan sonra 1 ok yer değiştirir; son 3 okta hareket biter
+      if (left <= 3) return null;
+      return planShift(this.level, this.state, rnd, left <= total * 0.5 ? 1 : 2);
+    }
     if (left <= 6) return null;
     const count = left <= total * 0.25 ? 1 : left <= total * 0.5 ? 2 : 3;
     return planShift(this.level, this.state, rnd, count);
