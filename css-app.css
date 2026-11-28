@@ -638,6 +638,7 @@ html.night .zbtn { background: rgba(35,38,44,.94); }
 html.night .ctrl[data-act="hint"] { background: #3A3220; box-shadow: inset 0 0 0 1.5px #7A6420, var(--sh-1); }
 html.night .ctrl[data-act="hint"] svg, html.night .hint-pill svg { color: #F2C14E; }
 html.night .heart { color: #3A3E46; }
+html.night .heart.on { color: #FF1744; }
 html.night .out-of-lives .lost-hearts svg { color: #4A4E56; }
 html.night .chip.pts, html.night .pts-pill { color: #C9A6FF; background: #2C2145; }
 html.night .pt-float { color: #C9A6FF; }
