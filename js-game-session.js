@@ -3,6 +3,7 @@
 
 import { createState, cloneState, evaluate, applyUnit, scanPath, REASON } from './js-core-rules.js';
 import { findHint, solve } from './js-core-solver.js';
+import { planShift, applyShift } from './js-core-mega.js';
 
 export const UNDO_PER_LEVEL = 3;
 export const LIVES = 3;
@@ -74,7 +75,7 @@ export class Session {
     return out;
   }
 
-  canUndo() { return this.history.length > 0 && this.undosLeft > 0 && this.result !== 'win'; }
+  canUndo() { return !this.level.meta.mega && this.history.length > 0 && this.undosLeft > 0 && this.result !== 'win'; }
 
   /** Son başarılı hamleyi geri alır. Hamle sayacı da o ana döner; hata sayısı korunur. */
   undo() {
@@ -109,6 +110,69 @@ export class Session {
     this.hintStage = Math.min(2, this.hintStage + 1);
     this.hintsUsed++;
     return { stage: this.hintStage, unit: h.unit, next: this.hintStage >= 2 ? h.next : null, gain: h.gain };
+  }
+
+  /** Alevli ok: seçilen ok, önünde ne olursa olsun çıkar. Can gitmez, geri alınamaz. */
+  flameUse(i) {
+    if (this.finished || i < 0 || i >= this.level.n || !this.state.alive[i]) return { type: 'ignored' };
+    const path = scanPath(this.level, this.state, i);
+    applyUnit(this.level, this.state, [i]);
+    this.queued.delete(i);
+    this.cleared++;
+    this.hintStage = 0;
+    this.history.length = 0; // alevli okla çıkan ok geri alınamasın
+    const auto = [];
+    for (let again = true; again;) {
+      again = false;
+      for (const q of [...this.queued]) {
+        if (!this.state.alive[q]) { this.queued.delete(q); continue; }
+        const p = scanPath(this.level, this.state, q);
+        if (p.blocked) continue;
+        applyUnit(this.level, this.state, [q]);
+        this.queued.delete(q); this.cleared++;
+        auto.push({ unit: [q], paths: [p] });
+        again = true;
+      }
+    }
+    const out = { type: 'move', unit: [i], paths: [path], auto, remaining: this.state.aliveCount, flame: true };
+    if (this.state.aliveCount === 0) { this.finished = true; this.result = 'win'; out.win = true; }
+    return out;
+  }
+
+  /** Mega: sürünebilecek bir ok önerir (uygulamaz). */
+  megaPlan(rnd = Math.random) {
+    if (this.finished) return null;
+    // Oklar azaldıkça hareket azalır: yarıdan fazla ok varken 3, yarıdan sonra 2, %25'ten sonra 1, son 6 okta hareket yok
+    const left = this.state.aliveCount, total = this.level.n;
+    if (left <= 6) return null;
+    const count = left <= total * 0.25 ? 1 : left <= total * 0.5 ? 2 : 3;
+    return planShift(this.level, this.state, rnd, count);
+  }
+
+  /** Mega: öneriyi uygular. Dönüş: { ok, auto } — kuyruktaki oklardan yolu açılanlar kendiliğinden çıkar. */
+  megaApply(plan) {
+    if (this.finished) return { ok: false, auto: [], moved: [] };
+    const moved = [];
+    for (const p of plan) {
+      const old = Int32Array.from(this.level.cells[p.i]), od = this.level.pd[p.i];
+      if (applyShift(this.level, this.state, p)) moved.push({ i: p.i, old, od, nd: this.level.pd[p.i] });
+    }
+    if (!moved.length) return { ok: false, auto: [], moved };
+    this.hintStage = 0;
+    const auto = [];
+    for (let again = true; again;) {
+      again = false;
+      for (const q of [...this.queued]) {
+        if (!this.state.alive[q]) { this.queued.delete(q); continue; }
+        const p = scanPath(this.level, this.state, q);
+        if (p.blocked) continue;
+        applyUnit(this.level, this.state, [q]);
+        this.queued.delete(q); this.cleared++;
+        auto.push({ unit: [q], paths: [p] });
+        again = true;
+      }
+    }
+    return { ok: true, auto, moved };
   }
 
   /** Mevcut durumun hâlâ çözülebilir olup olmadığı (testler ve güvenlik için). */

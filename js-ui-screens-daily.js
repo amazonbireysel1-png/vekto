@@ -1,6 +1,7 @@
 import { el, onTap } from './js-ui-dom.js';
 import { icon } from './js-ui-icons.js';
-import { trustedToday, parseDay, dayKey, MONTHS_TR } from './js-systems-calendar.js';
+import { trustedToday, parseDay, dayKey } from './js-systems-calendar.js';
+import { t, dayNarrowMon, dayMonth, monthYear } from './js-i18n-index.js';
 
 export function dailyScreen(app) {
   return () => {
@@ -12,7 +13,7 @@ export function dailyScreen(app) {
     const first = new Date(y, m, 1, 12);
     const lead = (first.getDay() + 6) % 7; // Pazartesi başlangıç
     const days = new Date(y, m + 1, 0).getDate();
-    const cells = ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'].map((h) => `<div class="h">${h}</div>`);
+    const cells = dayNarrowMon().map((h) => `<div class="h">${h}</div>`);
     for (let i = 0; i < lead; i++) cells.push('<div></div>');
     for (let k = 1; k <= days; k++) {
       const key = dayKey(new Date(y, m, k, 12));
@@ -20,26 +21,26 @@ export function dailyScreen(app) {
       cells.push(`<div class="${cls} num">${k}</div>`);
     }
     const node = el(`
-      <section class="screen" aria-label="Günlük bulmaca">
+      <section class="screen" aria-label="${t('Günlük bulmaca')}">
         <header class="topbar">
-          <button class="icon-btn" data-act="back" aria-label="Geri">${icon.back}</button>
-          <div class="title">Günlük bulmaca</div>
+          <button class="icon-btn" data-act="back" aria-label="${t('Geri')}">${icon.back}</button>
+          <div class="title">${t('Günlük bulmaca')}</div>
           <div style="width:44px"></div>
         </header>
         <div class="scroll">
           <div class="card daily-hero">
-            <div class="date num">${d.getDate()} ${MONTHS_TR[m]}</div>
-            <p>${done ? 'Bugünün bulmacasını çözdün. Yarın yenisi açılacak.' : 'Her gün yeni, şekilli bir tahta. Seriyi bozma.'}</p>
-            <button class="btn ${done ? 'soft' : 'primary'} big" data-act="play">${done ? `${icon.restart}Tekrar çöz` : `${icon.play}Bugünün bulmacası`}</button>
+            <div class="date num">${dayMonth(d)}</div>
+            <p>${done ? t('Bugünün bulmacasını çözdün. Yarın yenisi açılacak.') : t('Her gün yeni, şekilli bir tahta. Seriyi bozma.')}</p>
+            <button class="btn ${done ? 'soft' : 'primary'} big" data-act="play">${done ? `${icon.restart}${t('Tekrar çöz')}` : `${icon.play}${t('Bugünün bulmacası')}`}</button>
             <div class="streak">
-              <div><b class="num">${s.daily.streak}</b><span>Mevcut seri</span></div>
-              <div><b class="num">${s.daily.best}</b><span>En uzun seri</span></div>
-              <div><b class="num">${s.stats.dailyDone}</b><span>Toplam</span></div>
+              <div><b class="num">${s.daily.streak}</b><span>${t('Mevcut seri')}</span></div>
+              <div><b class="num">${s.daily.best}</b><span>${t('En uzun seri')}</span></div>
+              <div><b class="num">${s.stats.dailyDone}</b><span>${t('Toplam')}</span></div>
             </div>
           </div>
-          <div class="section-title">${MONTHS_TR[m]} ${y}</div>
+          <div class="section-title">${monthYear(d)}</div>
           <div class="card"><div class="cal">${cells.join('')}</div></div>
-          <p class="about">Tarih cihazının yerel saatine göre değişir.</p>
+          <p class="about">${t('Tarih cihazının yerel saatine göre değişir.')}</p>
         </div>
       </section>`);
     onTap(node.querySelector('[data-act="back"]'), () => app.router.back(), { app, sound: 'back' });

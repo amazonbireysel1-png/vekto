@@ -4,6 +4,7 @@
 // Zor ve Ultra zor tahtalar ekrandan uzundur: oyuncu tahtayı aşağı yukarı kaydırarak oynar.
 
 import { hashString, createRng } from './js-core-rng.js';
+import { t } from './js-i18n-index.js';
 import { compileLevel, createState } from './js-core-rules.js';
 import { generateWoven as generate } from './js-core-generator.js';
 import { shapeMask, shapeLabel, shapeAspect, EASY_POOL, MEDIUM_POOL, TALL_POOL } from './js-core-shapes.js';
@@ -15,20 +16,25 @@ export const WAVE = 7;
 export const CHAPTER_SIZE = 25;
 
 export const LABELS = {
-  easy: { name: 'Kolay', tone: 'mint', key: 'easy' },
-  medium: { name: 'Orta', tone: 'blue', key: 'medium' },
-  hard: { name: 'Zor', tone: 'sand', key: 'hard' },
-  ultra: { name: 'Ultra zor', tone: 'rose', key: 'ultra' },
+  easy: { name: t('Kolay'), tone: 'mint', key: 'easy' },
+  medium: { name: t('Orta'), tone: 'blue', key: 'medium' },
+  hard: { name: t('Zor'), tone: 'sand', key: 'hard' },
+  ultra: { name: t('Ultra zor'), tone: 'rose', key: 'ultra' },
+  mega: { name: t('Mega'), tone: 'lav', key: 'mega' },
 };
 const WAVE_KINDS = ['easy', 'easy', 'medium', 'medium', 'medium', 'hard', 'ultra'];
-const KIND_D = { easy: 0.12, medium: 0.4, hard: 0.72, ultra: 0.95 };
+// Dalga içeriği ilerledikçe sertleşir: kolaylar azalır, zor ve ultra zor artar
+const WAVE_KINDS_B = ['easy', 'medium', 'medium', 'medium', 'hard', 'hard', 'ultra'];   // dalga başı 51-150
+const WAVE_KINDS_C = ['easy', 'medium', 'medium', 'hard', 'hard', 'ultra', 'ultra'];    // dalga başı 151+
+const KIND_D = { easy: 0.12, medium: 0.4, hard: 0.72, ultra: 0.95, mega: 0.98 };
 
 // Zorluk çizelgesi:
 //   1-8    Kolay
 //   9-24   Orta (her 5. bölüm Kolay, nefes payı)
 //   25-30  Kolay / Orta / Zor karışık (2 Zor)
 //   31-60  7'lik dalga; her ikinci dalgada Ultra zor yerine Zor (Ultra zor seyrek)
-//   61+    normal dalga: 2 Kolay, 3 Orta, 1 Zor, 1 Ultra zor
+//   dalga başı 51-150: 1 Kolay, 3 Orta, 2 Zor, 1 Ultra zor
+//   dalga başı 151+:   1 Kolay, 2 Orta, 2 Zor, 2 Ultra zor
 const MIX_25_30 = ['medium', 'easy', 'hard', 'medium', 'hard', 'easy'];
 function buildKinds() {
   const ks = [null];
@@ -39,8 +45,13 @@ function buildKinds() {
     else if (n <= 30) k = MIX_25_30[n - 25];
     else {
       const wave = Math.floor((n - 31) / WAVE);
-      k = WAVE_KINDS[(n - 31) % WAVE];
-      if (k === 'ultra' && n <= 60 && wave % 2 === 1) k = 'hard';
+      const wStart = 31 + wave * WAVE;
+      const kinds = wStart <= 50 ? WAVE_KINDS : wStart <= 150 ? WAVE_KINDS_B : WAVE_KINDS_C;
+      const pos = (n - 31) % WAVE;
+      k = kinds[pos];
+      if (kinds === WAVE_KINDS && k === 'ultra' && n <= 60 && wave % 2 === 1) k = 'hard';
+      // Mega: 65. bölümden itibaren her 3 dalgada bir, dalganın son Ultra zor yerine gelir (oklar kayar)
+      if (k === 'ultra' && pos === WAVE - 1 && wave >= 4 && (wave - 4) % 3 === 0) k = 'mega';
     }
     ks.push(k);
   }
@@ -51,7 +62,7 @@ const KINDS = buildKinds();
 const KIND_IDX = (() => {
   const c = { easy: 0, medium: 0, tall: 0 }, out = [0];
   for (let n = 1; n <= MAX_LEVEL; n++) {
-    const g = KINDS[n] === 'hard' || KINDS[n] === 'ultra' ? 'tall' : KINDS[n];
+    const g = KINDS[n] === 'hard' || KINDS[n] === 'ultra' || KINDS[n] === 'mega' ? 'tall' : KINDS[n];
     out.push(n <= 3 ? 0 : c[g]++);
   }
   return out;
@@ -75,8 +86,9 @@ export function difficultyLabel(d) { return DIFFICULTY_LABELS.find((l) => d <= l
 export function levelLabel(n) { return LABELS[kindOf(n)]; }
 
 /** Ultra zor seviyeler "usta" sayılır (başarımlar, istatistik). */
-export function isBoss(n) { return kindOf(n) === 'ultra'; }
-export function isScrollLevel(n) { const k = kindOf(n); return k === 'hard' || k === 'ultra'; }
+export function isBoss(n) { return kindOf(n) === 'ultra' || kindOf(n) === 'mega'; }
+export function isMega(n) { return kindOf(n) === 'mega'; }
+export function isScrollLevel(n) { const k = kindOf(n); return k === 'hard' || k === 'ultra' || k === 'mega'; }
 
 // Renk paletleri: her bölüm bir palet ve bir desen yönü seçer → tahta renkli bir desene dönüşür
 // Tam doygun gökkuşağı renkleri (kırmızı, pembe, turuncu, sarı, yeşil, mor, mavi).
@@ -129,18 +141,18 @@ export function paramsFor(n) {
     density = 0.88; blockBias = 0.7 + t * 0.25; maxLen = 10 + Math.round(t * 8); straight = 0.45; hardness = 0.5; deepen = 1500;
   } else if (kind === 'hard') {
     // Ekrana ne enine ne boyuna sığar: sağa sola ve aşağı yukarı kaydırılır
-    w = 25 + Math.round(t * 5); h = Math.round(w * (1.75 + t * 0.2));
-    density = 0.93; blockBias = 0.9 + t * 0.1; maxLen = 16 + Math.round(t * 9); straight = 0.36; hardness = 0.9; deepen = 3500;
+    w = 30 + Math.round(t * 5); h = Math.round(w * (1.75 + t * 0.2));
+    density = 0.93; blockBias = 0.9 + t * 0.1; maxLen = 16 + Math.round(t * 9); straight = 0.36; hardness = 0.9; deepen = 5500;
   } else {
-    w = 30 + Math.round(t * 6); h = Math.min(76, Math.round(w * (1.9 + t * 0.2)));
-    density = 0.96; blockBias = 1; maxLen = 22 + Math.round(t * 9); straight = 0.3; hardness = 1; deepen = 5000;
+    w = 37 + Math.round(t * 6); h = Math.min(90, Math.round(w * (1.9 + t * 0.2)));
+    density = 0.96; blockBias = 1; maxLen = 22 + Math.round(t * 9); straight = 0.3; hardness = 1; deepen = 8000;
   }
   const r2 = createRng(hashString(`params-${n}`));
   return {
     shape, kind,
     params: {
       w, h, mask: shapeMask(shape, w, h), density, blockBias,
-      minLen: kind === 'easy' ? 3 : kind === 'medium' ? 4 : kind === 'hard' ? 6 : 8, maxLen, straight, hardness, deepen, attempts: kind === 'ultra' ? 3 : 4,
+      minLen: kind === 'easy' ? 3 : kind === 'medium' ? 4 : kind === 'hard' ? 6 : 8, maxLen, straight, hardness, deepen, longBias: kind === 'hard' ? 1.4 : kind === 'easy' || kind === 'medium' ? 1 : 3, attempts: kind === 'ultra' || kind === 'mega' ? 3 : 4,
     },
     palette: Math.floor(r2.next() * PALETTES.length),
     pattern: PATTERNS[Math.floor(r2.next() * PATTERNS.length)],
@@ -189,7 +201,7 @@ export function getLevel(n) {
   }
   level.meta = {
     n, kind: 'level', shape, shapeName: shapeLabel(shape), boss: isBoss(n), difficulty: d,
-    label: levelLabel(n), scroll: isScrollLevel(n), palette, pattern, bands: hand ? 0 : bandsFor(n), tutorial: hand?.tutorial || null,
+    label: levelLabel(n), scroll: isScrollLevel(n), mega: isMega(n), palette, pattern, bands: hand ? 0 : bandsFor(n), tutorial: hand?.tutorial || null,
     metrics: measure(level, createState(level)),
   };
   return remember(n, level);
@@ -222,4 +234,4 @@ export const CHAPTER_NAMES = [
   'Mozaik', 'Rüzgâr', 'Dalga', 'Kristal', 'Gece yarısı', 'Kehribar', 'Zirve', 'Pusula', 'Usta işi', 'Fırtına',
   'Çağlayan', 'Kutup', 'Vadi', 'Yanardağ', 'Takımada', 'Galaksi', 'Efsane', 'Son çizgi',
 ];
-export function chapterName(n) { return CHAPTER_NAMES[chapterOf(n)] || ''; }
+export function chapterName(n) { return t(CHAPTER_NAMES[chapterOf(n)] || ''); }

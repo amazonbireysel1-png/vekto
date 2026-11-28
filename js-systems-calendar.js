@@ -1,3 +1,5 @@
+import { monthNames, dayShort, dayMonth } from './js-i18n-index.js';
+
 // Tarih yardımcıları. Günlük içerik cihazın YEREL tarihine göre değişir.
 // Saat geri alınarak ödül tekrar alınmasın diye görülen en ileri gün saklanır.
 
@@ -30,10 +32,10 @@ export function trustedToday(save, now = new Date()) {
   return k;
 }
 
-export const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-export const DAYS_TR = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+export const MONTHS = monthNames();
+export const DAYS = dayShort(); // 0 = Pazar
 
 export function prettyDay(key) {
   const d = parseDay(key);
-  return `${d.getDate()} ${MONTHS_TR[d.getMonth()]}`;
+  return dayMonth(d);
 }

@@ -48,7 +48,8 @@ export class Animator {
       it.update(it.ease(t), t);
       if (t >= 1) { this.items.delete(it); it.done && it.done(); }
     }
-    const more = this.onFrame(now);
+    let more = false;
+    try { more = this.onFrame(now); } catch (e) { console.error(e); } // çizim hatası döngüyü öldürmesin
     if (this.items.size || more || now < this.keepAlive) this.wake();
   }
 

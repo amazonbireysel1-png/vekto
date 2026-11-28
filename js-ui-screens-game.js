@@ -6,23 +6,29 @@ import { addPoints } from './js-systems-league.js';
 import { Session, LIVES } from './js-game-session.js';
 import { BoardRenderer } from './js-render-renderer.js';
 import { getLevel, getDaily, MAX_LEVEL } from './js-core-levels.js';
-import { createState, applyUnit } from './js-core-rules.js';
+import { createState, applyUnit, cloneLevel } from './js-core-rules.js';
 import { canAffordHint, spendHint, recordLevelWin, recordDailyWin } from './js-systems-progress.js';
 import { prettyDay } from './js-systems-calendar.js';
 import { launchConfetti } from './js-ui-confetti.js';
 import { TUTORIALS } from './js-ui-tutorials.js';
+import { t as T, fmtNum } from './js-i18n-index.js';
+
+const FLAME_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.3 1.5c.5 3.4 4.9 5.6 4.9 10.7a5.2 5.2 0 0 1-10.4 0c0-2.3 1.1-3.8 2.3-5.1.2 1.6.9 2.5 2 2.9-.5-3.1-.2-5.8 1.2-8.5z"/><path fill="#fff" d="M12 22.2a2.9 2.9 0 0 1-2.9-2.9c0-1.6 1.2-2.5 2-3.6.4.9 1 1.4 1.5 1.7.9.7 2.3 1.1 2.3 2.8a2.9 2.9 0 0 1-2.9 2z"/></svg>';
 
 export function gameScreen(app) {
   return (params) => {
     const isDaily = params.mode === 'daily';
-    const level = isDaily ? getDaily(params.dateKey) : getLevel(params.n);
+    const baseLevel = isDaily ? getDaily(params.dateKey) : getLevel(params.n);
+    // Mega: oklar kayar, bu yüzden paylaşılan önbellek yerine kendi kopyamızı oynarız
+    const isMega = !!baseLevel.meta.mega;
+    let level = isMega ? cloneLevel(baseLevel) : baseLevel;
     const key = isDaily ? `d:${params.dateKey}` : `l:${params.n}`;
     let session = new Session(level);
     const save = app.save.data;
 
     // Yarıda kalan bölümü sürdür
     const res = save.resume;
-    if (res && res.key === key && Array.isArray(res.dead) && res.dead.length < level.n) {
+    if (!isMega && res && res.key === key && Array.isArray(res.dead) && res.dead.length < level.n) {
       const st = createState(level);
       for (const i of res.dead) if (i >= 0 && i < level.n) applyUnit(level, st, [i]);
       session.state = st;
@@ -34,22 +40,23 @@ export function gameScreen(app) {
     }
 
     const lab = level.meta.label;
-    const tag = `<span class="level-tag tone-${lab.tone}">${isDaily ? 'Günlük' : lab.name}</span>`;
-    const title = isDaily ? prettyDay(params.dateKey) : `Seviye ${level.meta.n}`;
+    const tag = `<span class="level-tag tone-${lab.tone}">${isDaily ? T('Günlük') : lab.name}</span>`;
+    const title = isDaily ? prettyDay(params.dateKey) : T('Seviye {n}', { n: level.meta.n });
     const node = el(`
-      <section class="screen game" aria-label="Oyun">
+      <section class="screen game" aria-label="${T('Oyun')}">
         <header class="topbar">
-          <button class="icon-btn" data-act="back" aria-label="Ana sayfa">${icon.home}</button>
-          <button class="icon-btn hint-btn" data-act="hint" aria-label="İpucu">${icon.hint}<em class="badge num" data-hint></em></button>
+          <button class="icon-btn" data-act="back" aria-label="${T('Ana sayfa')}">${icon.home}</button>
+          <button class="icon-btn" data-act="restart" aria-label="${T('Seviyeyi yeniden başlat')}">${icon.restart}</button>
           <div class="title">${esc(title)}${tag}</div>
-          <div class="top-right"><button class="icon-btn" data-act="restart" aria-label="Seviyeyi yeniden başlat">${icon.restart}</button></div>
+          <div class="top-right"><button class="icon-btn hint-btn" data-act="hint" aria-label="${T('İpucu')}">${icon.hint}<em class="badge num" data-hint></em></button><button class="icon-btn" data-act="night" aria-pressed="${save.settings.night ? 'true' : 'false'}" aria-label="${T('Gece modu')}">${save.settings.night ? icon.sun : icon.moon}</button></div>
         </header>
         <div class="status-row" data-status></div>
-        <div class="board-wrap" data-board><canvas aria-label="Oyun tahtası"></canvas>
+        <div class="board-wrap" data-board><canvas aria-label="${T('Oyun tahtası')}"></canvas>
         </div>
         <nav class="controls">
-          <button class="ctrl" data-act="rays" aria-pressed="false" aria-label="Okların yönlerini göster">${icon.rays}<span>Yönler</span></button>
-          <button class="ctrl" data-act="mode" aria-label="Ok rengi modu"></button>
+          <button class="ctrl" data-act="rays" aria-pressed="false" aria-label="${T('Okların yönlerini göster')}">${icon.rays}<span>${T('Yönler')}</span></button>
+          <button class="ctrl flame-btn" data-act="flame" aria-label="${T('Alevli ok')}" hidden><span class="fl-ico">${FLAME_ICON}</span><span>${T('Alevli ok')}</span><em class="badge num" data-flame></em></button>
+          <button class="ctrl" data-act="mode" aria-label="${T('Ok rengi modu')}"></button>
         </nav>
       </section>`);
 
@@ -58,11 +65,13 @@ export function gameScreen(app) {
     const renderer = new BoardRenderer($('canvas'));
     renderer.anim.reducedMotion = save.settings.reducedMotion;
     renderer.setTheme(app.theme());
+
     let hintNote = null;
     let ended = false;
     let showAll = false;
 
     const persist = () => {
+      if (isMega) { save.resume = null; return; } // Mega yarıda kalırsa baştan başlar
       if (session.finished) { save.resume = null; app.save.touch(); return; }
       const dead = [];
       for (let i = 0; i < level.n; i++) if (!session.state.alive[i]) dead.push(i);
@@ -73,7 +82,7 @@ export function gameScreen(app) {
     const updateHud = () => {
       const st = $('[data-status]');
       const hearts = Array.from({ length: LIVES }, (_, k) => `<i class="heart ${k < session.lives ? 'on' : ''}">${icon.heart}</i>`).join('');
-      st.innerHTML = `<span class="lives" aria-label="${session.lives} can">${hearts}</span><span class="chip num">${session.state.aliveCount} ok kaldı</span><span class="chip num pts" data-pts>${icon.bolt || ''}${app.save.data.points} puan</span>`;
+      st.innerHTML = `<span class="lives" aria-label="${T('{n} can', { n: session.lives })}">${hearts}</span><span class="chip num">${T('{n} ok kaldı', { n: session.state.aliveCount })}</span><span class="chip num pts" data-pts>${icon.bolt || ''}${T('{n} puan', { n: fmtNum(app.save.data.points) })}</span>`;
       const hb = $('[data-hint]');
       hb.className = 'badge num' + (save.hints > 0 ? '' : ' empty');
       hb.textContent = save.hints;
@@ -82,27 +91,77 @@ export function gameScreen(app) {
     const clearHint = () => { renderer.clearHint(); hintNote?.remove(); hintNote = null; };
 
     // Bölüm başında zorluk yazısı yavaşça yanıp söner, sonra oklar açılır
-    const LABEL_MS = 1500;
+    const LABEL_MS = isMega ? 2600 : 1500;
     const showLabel = () => {
       if (isDaily) return;
       wrap.querySelector('.level-flash')?.remove();
-      const f = el(`<div class="level-flash" aria-hidden="true">${esc(lab.name)}</div>`);
+      const f = el(isMega
+        ? `<div class="level-flash mega-fire" aria-hidden="true"><div class="mf-glow"></div><div class="mf-embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="mf-text">${esc(lab.name)}</span><span class="mf-sub">${T('DİKKAT!')}<br>${T('OKLAR HAREKET EDİYOR')}</span></div>`
+        : `<div class="level-flash" aria-hidden="true">${esc(lab.name)}</div>`);
       wrap.appendChild(f);
       setTimeout(() => f.remove(), LABEL_MS + 100);
     };
     const start = (fresh) => {
-      if (fresh) { session = new Session(level); save.resume = null; app.save.touch(); }
+      // Yeni oyun/tekrar başlarken Yönler kapalı başlar
+      if (showAll) { showAll = false; renderer.setShowAll(false); }
+      const raysBtn = $('[data-act="rays"]');
+      if (raysBtn) { raysBtn.classList.remove('on'); raysBtn.setAttribute('aria-pressed', 'false'); }
+      if (fresh) { if (isMega) level = cloneLevel(baseLevel); session = new Session(level); save.resume = null; app.save.touch(); }
       renderer.setLevel(level, session.state);
       renderer.intro(isDaily ? 0 : LABEL_MS);
       showLabel();
       clearHint();
       updateHud();
+      if (isMega) startMega();
     };
+
+    // --- Mega: oklar kayar ---
+    let megaTimer = null, megaT = 0, megaNext = 0, megaBusy = false;
+    const markers = new Map();
+    const clearMarkers = () => { markers.forEach((m) => m.remove()); markers.clear(); };
+    function startMega() {
+      clearInterval(megaTimer); clearMarkers();
+      megaT = 0; megaBusy = false; megaNext = 18 + Math.random() * 6;
+      setTimeout(() => { if (!ended) app.toasts.show(`${icon.hint}${T('Mega: oklar yer değiştirir, gözünü açık tut')}`); }, LABEL_MS + 400);
+      megaTimer = setInterval(() => {
+        if (ended || session.finished || app.layers.open || megaBusy || document.hidden) return;
+        megaT += 1;
+        if (megaT < megaNext) return;
+        const plan = session.megaPlan();
+        if (!plan) { megaNext = megaT + 4; return; }
+        megaBusy = true;
+        setTimeout(() => {
+          megaBusy = false; megaT = 0;
+          // Oklar yarıya düşünce hareket aralığı uzar (30-40 sn), öncesinde 22-30 sn
+          megaNext = session.state.aliveCount <= level.n * 0.5 ? 30 + Math.random() * 10 : 22 + Math.random() * 8;
+          if (ended || session.finished) return;
+          const r = session.megaApply(plan);
+          if (!r.ok) { megaNext = 3; return; }
+          clearHint();
+          renderer.setState(session.state);
+          r.moved.forEach((m) => renderer.relocated(m.i, m.old));
+          r.auto.forEach((a, k) => { renderer.exit(a.unit, 300 + k * 170); addPoints(app.save.data, a.unit.length); });
+          app.audio.play('tap');
+          app.platform.haptic('light');
+          notifyShift(r.moved);
+          updateHud();
+          if (session.state.aliveCount === 0) { session.finished = true; session.result = 'win'; setTimeout(onWin, 300 + r.auto.length * 170); }
+        }, 0);
+      }, 1000);
+    }
+    // Yer değişince kısa bir uyarı: ekran kenarları kızarır, üstte kısa bir etiket belirir
+    function notifyShift(ms) {
+      wrap.querySelector('.mega-alert')?.remove();
+      const f = el(`<div class="mega-alert" aria-hidden="true"><div class="ma-pill"><span>⚠</span><b>${T('{n} ok kaydı!', { n: ms.length })}</b></div></div>`);
+      wrap.appendChild(f);
+      setTimeout(() => f.remove(), 2100);
+    }
 
     // --- Dokunma, kaydırma ve iki parmakla yakınlaştırma ---
     const pts = new Map();
     let tap = null, pinch = null;
-    const local = (e) => { const r = wrap.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const zf = () => (wrap.offsetWidth ? wrap.getBoundingClientRect().width / wrap.offsetWidth : 1) || 1; // tablet büyütmesi
+    const local = (e) => { const r = wrap.getBoundingClientRect(), z = zf(); return [(e.clientX - r.left) / z, (e.clientY - r.top) / z]; };
     wrap.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.coach')) return;
       app.audio.unlock();
@@ -110,7 +169,8 @@ export function gameScreen(app) {
       try { wrap.setPointerCapture(e.pointerId); } catch { /* sentetik olay */ }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) {
-        const idx = (ended || session.finished) ? -1 : renderer.hitTest(e.clientX, e.clientY);
+        let idx = (ended || session.finished) ? -1 : renderer.hitTest(e.clientX, e.clientY);
+        if (idx >= 0 && renderer.v.crawl[idx]) idx = -1; // sürünen oka o an dokunulmaz
         tap = { id: e.pointerId, x: e.clientX, y: e.clientY, idx, moved: false };
         if (idx >= 0) {
           renderer.press(idx, true);
@@ -123,18 +183,19 @@ export function gameScreen(app) {
         tap = null;
         const [a, b] = [...pts.values()];
         const r = wrap.getBoundingClientRect();
-        pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), z0: renderer.z, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top };
+        const z = zf();
+        pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), z0: renderer.z, mx: ((a.x + b.x) / 2 - r.left) / z, my: ((a.y + b.y) / 2 - r.top) / z };
       }
     });
     wrap.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId);
       if (!p) return;
-      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      const dx = (e.clientX - p.x) / zf(), dy = (e.clientY - p.y) / zf();
       p.x = e.clientX; p.y = e.clientY;
       if (pts.size >= 2 && pinch) {
         const [a, b] = [...pts.values()];
         const r = wrap.getBoundingClientRect();
-        const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+        const z = zf(), mx = ((a.x + b.x) / 2 - r.left) / z, my = ((a.y + b.y) / 2 - r.top) / z;
         renderer.panBy(mx - pinch.mx, my - pinch.my);
         pinch.mx = mx; pinch.my = my;
         renderer.zoomAt(pinch.z0 * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(10, pinch.d0), mx, my);
@@ -172,12 +233,20 @@ export function gameScreen(app) {
 
     let lostHeart = false;
     function act(i) {
-      const r = session.tap(i);
+      let r;
+      if (flameMode) {
+        r = session.flameUse(i);
+        if (r.type === 'ignored') return;
+        setFlameMode(false);
+        save.flame.charges = Math.max(0, save.flame.charges - 1);
+        app.save.touch();
+        paintFlame();
+      } else r = session.tap(i);
       if (r.type === 'ignored') return;
       hideTip();
       if (r.type === 'move') {
         clearHint();
-        renderer.exit(r.unit);
+        if (r.flame) renderer.flameExit(r.unit); else renderer.exit(r.unit);
         addPoints(app.save.data, r.unit.length);
         app.league.schedulePush();
         showPoint(r.unit);
@@ -210,7 +279,7 @@ export function gameScreen(app) {
       const ms = session.elapsed();
       const sum = isDaily
         ? recordDailyWin(save, { dateKey: params.dateKey, stars, ms })
-        : recordLevelWin(save, { n: level.meta.n, stars, mistakes: session.mistakes, ms, hints: session.hintsUsed, boss: level.meta.boss });
+        : recordLevelWin(save, { n: level.meta.n, stars, mistakes: session.mistakes, ms, hints: session.hintsUsed, boss: level.meta.boss, mega: level.meta.mega });
       app.save.touch();
       app.save.flush();
       setTimeout(() => {
@@ -223,27 +292,28 @@ export function gameScreen(app) {
 
     function showWin(stars, sum) {
       const chips = [];
-      if (sum.hints) chips.push(`<span class="reward mint">${icon.hint}+${sum.hints} ipucu${sum.milestone ? `, ${sum.milestone.n}. seviye ödülü` : ''}</span>`);
-      if (sum.levelUp) chips.push(`<span class="reward lav">Seviye ${sum.levelUp.to}</span>`);
+      if (sum.hints) chips.push(`<span class="reward mint">${icon.hint}+${T('{n} ipucu', { n: sum.hints })}${sum.milestone ? `, ${T('{n}. seviye ödülü', { n: sum.milestone.n })}` : ''}</span>`);
+      if (sum.levelUp) chips.push(`<span class="reward lav">${T('Seviye {n}', { n: sum.levelUp.to })}</span>`);
+      if (sum.flame) chips.push(`<span class="reward fire">${FLAME_ICON}+${sum.flame} ${T('Alevli ok')}</span>`);
       for (const a of sum.achievements) chips.push(`<span class="reward lav">${icon.medal}${esc(a.name)}</span>`);
-      for (const t of sum.themes) chips.push(`<span class="reward">${icon.palette}${esc(t.name)} teması</span>`);
+      for (const th of sum.themes) chips.push(`<span class="reward">${icon.palette}${esc(T('{name} teması', { name: th.name }))}</span>`);
       chips.forEach((c, k) => { chips[k] = c.replace('class="reward', `style="animation-delay:${380 + k * 70}ms" class="reward`); });
       const last = !isDaily && level.meta.n >= MAX_LEVEL;
-      const headline = isDaily ? 'Günün bulmacası çözüldü' : last ? 'Tüm seviyeler bitti' : level.meta.boss ? 'Ultra zor geçildi' : 'Tamamlandı';
+      const headline = isDaily ? T('Günün bulmacası çözüldü') : last ? T('Tüm seviyeler bitti') : level.meta.mega ? T('Mega geçildi') : level.meta.boss ? T('Ultra zor geçildi') : T('Tamamlandı');
       const sub = isDaily
-        ? (sum.first ? `${sum.streak} günlük seri` : 'Bugünün ödülü zaten alındı')
-        : session.mistakes === 0 ? 'Hatasız' : `${session.mistakes} takılma`;
+        ? (sum.first ? T('{n} günlük seri', { n: sum.streak }) : T('Bugünün ödülü zaten alındı'))
+        : session.mistakes === 0 ? T('Hatasız') : T('{n} takılma', { n: session.mistakes });
       const content = el(`<div>
         <div class="win-stars">${starsHtml(stars, icon.star)}</div>
         <h2>${headline}</h2>
         <p class="lead">${sub}</p>
         <div class="rewards">${chips.join('')}</div>
         <div class="actions">
-          ${isDaily || last ? '<button class="btn primary big" data-a="home">Ana sayfa</button>'
-            : `<button class="btn primary big" data-a="next">Sonraki seviye ${icon.next}</button>`}
+          ${isDaily || last ? `<button class="btn primary big" data-a="home">${T('Ana sayfa')}</button>`
+            : `<button class="btn primary big" data-a="next">${T('Sonraki seviye')} ${icon.next}</button>`}
           <div class="actions row" style="margin-top:0">
-            <button class="btn soft" data-a="replay">${icon.restart}Tekrar</button>
-            ${isDaily || last ? '' : `<button class="btn soft" data-a="menu">${icon.grid}Ana sayfa</button>`}
+            <button class="btn soft" data-a="replay">${icon.restart}${T('Tekrar')}</button>
+            ${isDaily || last ? '' : `<button class="btn soft" data-a="menu">${icon.grid}${T('Ana sayfa')}</button>`}
           </div>
         </div></div>`);
       content.querySelectorAll('.win-stars svg.on').forEach((s, k) => { s.style.animationDelay = `${120 + k * 140}ms`; });
@@ -271,11 +341,11 @@ export function gameScreen(app) {
         const left = session.state.aliveCount;
         const content = el(`<div class="out-of-lives">
           <div class="lost-hearts">${icon.heart}${icon.heart}${icon.heart}</div>
-          <h2>Canın bitti</h2>
-          <p class="lead">${left} ok kaldı. Seviye baştan başlayacak.</p>
+          <h2>${T('Canın bitti')}</h2>
+          <p class="lead">${T('{n} ok kaldı. Seviye baştan başlayacak.', { n: left })}</p>
           <div class="actions">
-            <button class="btn primary big" data-a="retry">${icon.restart}Tekrar dene</button>
-            <button class="btn soft" data-a="menu">${icon.grid}Ana sayfa</button>
+            <button class="btn primary big" data-a="retry">${icon.restart}${T('Tekrar dene')}</button>
+            <button class="btn soft" data-a="menu">${icon.grid}${T('Ana sayfa')}</button>
           </div></div>`);
         const layer = app.layers.show(content, { dismissable: false });
         const close = () => app.layers.close(layer);
@@ -314,7 +384,7 @@ export function gameScreen(app) {
     async function doHint() {
       if (session.finished) return;
       if (!canAffordHint(save)) {
-        app.toasts.show(`${icon.hint}İpucu hakkın bitti. Yarın girişte yeni ipucu gelecek.`);
+        app.toasts.show(`${icon.hint}${T('İpucu hakkın bitti. Yarın girişte yeni ipucu gelecek.')}`);
         return;
       }
       spendHint(save);
@@ -324,8 +394,8 @@ export function gameScreen(app) {
       app.audio.play('hint');
       hintNote?.remove();
       const msg = h.stage === 1
-        ? 'Parlayan ok şu an çıkabilir.'
-        : h.next ? 'Mavi oku çıkar; ardından mor okun yolu açılır.' : 'Parlayan ok çıkınca tahta rahatlar.';
+        ? T('Parlayan ok şu an çıkabilir.')
+        : h.next ? T('Mavi oku çıkar; ardından mor okun yolu açılır.') : T('Parlayan ok çıkınca tahta rahatlar.');
       // İpucu edilen ok ekranın ortasına getirilir (uzun tahtalarda ve yakınlaştırınca)
       if (renderer.canPan()) renderer.centerOn(level.px[h.unit[0]], level.py[h.unit[0]]);
       hintNote = el(`<div class="hint-note">${msg}</div>`);
@@ -341,7 +411,7 @@ export function gameScreen(app) {
       save.tutorials.t_basics = 1;
       app.save.touch();
       const t = TUTORIALS.basics;
-      tip = el(`<div class="coach" role="note"><p><b>${esc(t.title)}</b>${esc(t.body)}</p><button class="icon-btn" aria-label="Kapat">${icon.close}</button></div>`);
+      tip = el(`<div class="coach" role="note"><p><b>${esc(t.title)}</b>${esc(t.body)}</p><button class="icon-btn" aria-label="${T('Kapat')}">${icon.close}</button></div>`);
       onTap(tip.querySelector('button'), hideTip, { app });
       wrap.appendChild(tip);
     }
@@ -357,15 +427,23 @@ export function gameScreen(app) {
     onTap($('[data-act="restart"]'), () => {
       if (ended) return;
       if (session.cleared === 0 && session.lives === LIVES) { start(true); return; }
-      const content = el(`<div><h2>Baştan başlansın mı?</h2><p class="lead">Bu seviyedeki ilerlemen sıfırlanır, canların ${LIVES}'e döner.</p>
+      const content = el(`<div><h2>${T('Baştan başlansın mı?')}</h2><p class="lead">${T('Bu seviyedeki ilerlemen sıfırlanır, canların yenilenir.')}</p>
         <div class="actions">
-          <button class="btn primary big" data-a="yes">${icon.restart}Baştan başla</button>
-          <button class="btn soft" data-a="no">Vazgeç</button>
+          <button class="btn primary big" data-a="yes">${icon.restart}${T('Baştan başla')}</button>
+          <button class="btn soft" data-a="no">${T('Vazgeç')}</button>
         </div></div>`);
       const layer = app.layers.show(content, { dismissable: true });
       const close = () => app.layers.close(layer);
       onTap(content.querySelector('[data-a="yes"]'), () => { close(); ended = false; start(true); }, { app });
       onTap(content.querySelector('[data-a="no"]'), close, { app });
+    }, { app });
+    const nightBtn = $('[data-act="night"]');
+    onTap(nightBtn, () => {
+      save.settings.night = !save.settings.night;
+      app.applySettings(); app.save.touch();
+      renderer.setTheme(app.theme());
+      nightBtn.innerHTML = save.settings.night ? icon.sun : icon.moon;
+      nightBtn.setAttribute('aria-pressed', String(!!save.settings.night));
     }, { app });
     onTap($('[data-act="rays"]'), () => {
       if (ended) return;
@@ -374,11 +452,64 @@ export function gameScreen(app) {
       $('[data-act="rays"]').setAttribute('aria-pressed', String(showAll));
     }, { app });
     onTap($('[data-act="hint"]'), doHint, { app });
+
+    // --- Alevli ok: düğmeye bas, sonra istediğin oka dokun ---
+    const flameBtn = $('[data-act="flame"]');
+    let flameMode = false;
+    function setFlameMode(on) {
+      flameMode = on;
+      flameBtn.classList.toggle('armed', on);
+      wrap.classList.toggle('flame-aim', on);
+    }
+    function paintFlame() {
+      const f = save.flame;
+      flameBtn.hidden = !f.unlocked;
+      flameBtn.querySelector('[data-flame]').textContent = String(f.charges);
+      flameBtn.classList.toggle('empty', f.charges <= 0);
+      node.querySelector('.controls').classList.toggle('has-flame', !!f.unlocked);
+    }
+    paintFlame();
+    if (save.flame.unlocked && !save.flame.seen) {
+      // Alevli ok ilk kez geldi: açılışta küçük bir bilgi kartı çıkar, sonra düğmenin yerine süzülerek girer
+      save.flame.seen = true; app.save.touch();
+      flameBtn.style.visibility = 'hidden';
+      const reveal = () => { flameBtn.style.visibility = ''; flameBtn.classList.add('fresh'); setTimeout(() => flameBtn.classList.remove('fresh'), 1200); };
+      setTimeout(() => {
+        if (!node.isConnected) return;
+        const card = el(`<div class="flame-intro" role="dialog" aria-label="${T('Alevli ok')}"><div class="fi-card"><span class="fi-ico">${FLAME_ICON}</span><b>${T('Alevli ok kazandın!')}</b><p>${T('Düğmeye bas, sonra oka dokun: ok engel olsa da çıkar. Her Mega\'yı geçince +2 hak gelir.')}</p><button class="btn primary" data-a="ok">${T('Tamam')}</button></div></div>`);
+        node.appendChild(card);
+        const c = card.querySelector('.fi-card');
+        let gone = false;
+        const fly = () => {
+          if (gone) return; gone = true;
+          card.style.pointerEvents = 'none'; card.classList.add('leaving');
+          const a = c.getBoundingClientRect(), t = flameBtn.getBoundingClientRect();
+          const sc = Math.max(0.12, Math.min(t.width / a.width, t.height / a.height));
+          c.style.animation = 'none';
+          c.style.transition = 'transform 650ms cubic-bezier(.5,0,.75,.4), opacity 650ms ease-in';
+          requestAnimationFrame(() => {
+            c.style.transform = `translate(${t.left + t.width / 2 - (a.left + a.width / 2)}px, ${t.top + t.height / 2 - (a.top + a.height / 2)}px) scale(${sc})`;
+            c.style.opacity = '0.2';
+          });
+          setTimeout(() => { card.remove(); reveal(); }, 700);
+        };
+        onTap(card.querySelector('[data-a="ok"]'), fly, { app });
+      }, LABEL_MS + 150);
+    }
+    onTap(flameBtn, () => {
+      if (ended || session.finished) return;
+      if (flameMode) { setFlameMode(false); return; }
+      if (save.flame.charges <= 0) { app.toasts.show(`${icon.hint}${T('Alevli ok hakkın bitti. Her Mega\'yı geçince 2 hak kazanırsın')}`); return; }
+      setFlameMode(true);
+      app.toasts.show(`${icon.hint}${T('Çıkarmak istediğin oka dokun')}`);
+    }, { app });
     const modeBtn = $('[data-act="mode"]');
     const paintMode = () => {
       const black = !!app.save.data.settings.blackArrows;
-      modeBtn.innerHTML = (black ? icon.modeColor : icon.modeBlack) + `<span>${black ? 'Renkli oklar' : 'Siyah oklar'}</span>`;
-      modeBtn.setAttribute('aria-label', black ? 'Renkli oklara geç' : 'Siyah oklara geç');
+      modeBtn.innerHTML = (black ? icon.modeColor : icon.modeBlack) + `<span>${black ? T('Renkli oklar') : T('Siyah oklar')}</span>`;
+      modeBtn.setAttribute('aria-label', black ? T('Renkli oklara geç') : T('Siyah oklara geç'));
+      $('[data-act="rays"]').classList.toggle('rays-color', !black); // renkli oklarda Yönler simgesi iki renkli
+      flameBtn.classList.toggle('mono', black); // siyah oklarda Alevli ok da siyah-beyaz
     };
     paintMode();
     onTap(modeBtn, () => {
@@ -396,7 +527,7 @@ export function gameScreen(app) {
       mounted: () => {
         requestAnimationFrame(() => { start(false); showFirstTip(); });
       },
-      destroy: () => { off(); renderer.destroy(); persist(); },
+      destroy: () => { clearInterval(megaTimer); off(); renderer.destroy(); persist(); },
       setTheme: () => { renderer.setTheme(app.theme()); },
       // Android geri tuşu: oyundan her zaman ana sayfaya
       onBack: () => { app.router.home(); return true; },

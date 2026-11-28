@@ -16,6 +16,8 @@ export class BoardRenderer {
     this.anim = new Animator((now) => this.draw(now));
     this.level = null; this.state = null; this.theme = null;
     this.particles = [];
+    this.glides = new Map();
+    this.flameSet = new Set();
     this.hint = null;
     this.lastNow = performance.now();
     this.dpr = 1; this.cs = 20; this.z = 1; this.ox = 0; this.oy = 0;
@@ -37,25 +39,57 @@ export class BoardRenderer {
       s: new Float32Array(n),            // yol üzerindeki ilerleme (hücre)
       a: new Float32Array(n).fill(1),    // saydamlık
       press: new Float32Array(n), flash: new Float32Array(n), hit: new Float32Array(n),
-      flying: new Uint8Array(n), queued: new Uint8Array(n),
+      flying: new Uint8Array(n), queued: new Uint8Array(n), warn: new Float32Array(n), crawl: new Uint8Array(n),
     };
     // Her ok için uzatılmış yol: gövde + başın yönünde tahtanın dışına kadar
     this.paths = [];
-    for (let i = 0; i < n; i++) {
-      const pts = Array.from(level.cells[i], (c) => [c % level.w, (c / level.w) | 0]);
-      const d = level.pd[i];
-      const [hx, hy] = pts[pts.length - 1];
-      const toEdge = d === 0 ? hy + 1 : d === 2 ? level.h - hy : d === 1 ? level.w - hx : hx + 1;
-      const ext = toEdge + pts.length + 2;
-      for (let k = 1; k <= ext; k++) pts.push([hx + DX[d] * k, hy + DY[d] * k]);
-      this.paths.push({ pts, len: level.cells[i].length, toEdge });
-    }
+    for (let i = 0; i < n; i++) this.paths.push(this.buildPath(i));
     this.computeColors();
     this.hint = null;
     this.particles.length = 0;
     this.winGlow = 0;
     this.resize(false);
     this.fit();
+  }
+
+  buildPath(i) {
+    const level = this.level;
+    const pts = Array.from(level.cells[i], (c) => [c % level.w, (c / level.w) | 0]);
+    const d = level.pd[i];
+    const [hx, hy] = pts[pts.length - 1];
+    const toEdge = d === 0 ? hy + 1 : d === 2 ? level.h - hy : d === 1 ? level.w - hx : hx + 1;
+    const ext = toEdge + pts.length + 2;
+    for (let k = 1; k <= ext; k++) pts.push([hx + DX[d] * k, hy + DY[d] * k]);
+    return { pts, len: level.cells[i].length, toEdge };
+  }
+
+  /** Mega: ok kaymadan önce / kaydıktan sonra altın renkte nabız atar. */
+  warn(i, dur = 900) {
+    this.anim.add({ key: `warn${i}`, dur, ease: ease.linear, update: (t) => { this.v.warn[i] = t; }, done: () => { this.v.warn[i] = 0; } });
+  }
+
+  /** Mega: ok yeni yerine (bazen dönerek) diğer okların üstünden akıp gider. Seviye verisi önceden güncellenmiş olmalı. */
+  relocated(i, oldCells) {
+    const L = this.level;
+    this.paths[i] = this.buildPath(i);
+    const len = this.paths[i].len;
+    const from = Array.from(oldCells, (c) => [c % L.w, (c / L.w) | 0]);
+    const to = this.paths[i].pts.slice(0, len);
+    // Yılan gibi sürünme: baş eski başından yeni kuyruğa gider, ardından yeni şekli izler; gövde baştaki izi takip eder
+    const trail = from.map((p) => p.slice());
+    const push = (x, y) => { const l = trail[trail.length - 1]; if (l[0] !== x || l[1] !== y) trail.push([x, y]); };
+    let [cx, cy] = from[len - 1];
+    const [tx, ty] = to[0];
+    while (cx !== tx) { cx += Math.sign(tx - cx); push(cx, cy); }
+    while (cy !== ty) { cy += Math.sign(ty - cy); push(cx, cy); }
+    for (const q of to) push(q[0], q[1]);
+    const steps = Math.max(1, trail.length - len);
+    const dur = Math.min(6000, 700 + steps * 85);
+    const gl = { i, trail, len, steps, t: 0 };
+    this.glides.set(i, gl);
+    this.v.crawl[i] = 1;
+    this.anim.add({ key: `g${i}`, dur, ease: ease.inOutCubic, update: (t) => { gl.t = t; },
+      done: () => { this.glides.delete(i); this.v.s[i] = 0; this.v.a[i] = 1; this.v.crawl[i] = 0; } });
   }
 
   setState(state) { this.state = state; this.anim.wake(); }
@@ -121,7 +155,8 @@ export class BoardRenderer {
     if (!parent || !this.level) return;
     const W = parent.clientWidth, H = parent.clientHeight;
     if (!W || !H) return;
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    const uz = parseFloat(document.getElementById('app')?.style.zoom) || 1;
+    this.dpr = uz > 1 ? Math.min(3, (window.devicePixelRatio || 1) * uz) : Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = Math.round(W * this.dpr);
     this.canvas.height = Math.round(H * this.dpr);
     this.canvas.style.width = W + 'px'; this.canvas.style.height = H + 'px';
@@ -202,8 +237,9 @@ export class BoardRenderer {
   hitTest(clientX, clientY) {
     if (!this.level) return -1;
     const r = this.canvas.getBoundingClientRect();
-    const fx = (clientX - r.left - this.ox) / this.cell - 0.5;
-    const fy = (clientY - r.top - this.oy) / this.cell - 0.5;
+    const zf = (this.W && r.width / this.W) || 1; // tablet arayüz büyütmesi (CSS zoom)
+    const fx = ((clientX - r.left) / zf - this.ox) / this.cell - 0.5;
+    const fy = ((clientY - r.top) / zf - this.oy) / this.cell - 0.5;
     const { w, h } = this.level;
     // Parmak için en az ~22 px yarıçap: küçük hücrelerde komşu hücrelere de bakılır
     const R = Math.max(0.75, 22 / this.cell);
@@ -239,12 +275,38 @@ export class BoardRenderer {
   }
 
   /** Başarılı hamle: ok kendi yolunu izleyerek tahtadan kayar. */
-  exit(unit, delay = 0) {
+  /** Alevli ok: ok ateş renginde, gövdesinden alevler taşarak tahtadan çıkar. */
+  flameExit(unit) {
+    for (const i of unit) { this.flameSet.add(i); this.colors[i] = '#FF4A00'; if (this.pieces) this.pieces[i] = null; }
+    this.exit(unit, 0, 1.7);
+  }
+
+  pointOnPath(i, q) {
+    const pts = this.paths[i].pts;
+    const k = Math.min(pts.length - 2, Math.max(0, Math.floor(q))), f = q - k;
+    return this.toScreen(pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f);
+  }
+
+  /** Alevli okun gövdesinden yukarı doğru alev parçacıkları saçar. */
+  emitFlames(i, dt) {
+    if (this.anim.reducedMotion) return;
+    const unit = Math.max(14, this.cell), path = this.paths[i];
+    const n = Math.max(1, Math.round(dt / 16.7 * 3));
+    const cols = ['#FF3B00', '#FF6A00', '#FF9A12', '#FFC21A', '#FFE066'];
+    for (let k = 0; k < n; k++) {
+      const [x, y] = this.pointOnPath(i, this.v.s[i] + Math.random() * (path.len - 1));
+      this.particles.push({ x: x + (Math.random() - 0.5) * unit * 0.25, y, vx: (Math.random() - 0.5) * unit * 0.05, vy: -unit * (0.03 + Math.random() * 0.05),
+        life: 0, max: 380 + Math.random() * 420, r: unit * (0.1 + Math.random() * 0.12), c: cols[(Math.random() * cols.length) | 0], sq: false, fl: true });
+    }
+    if (this.particles.length > 320) this.particles.splice(0, this.particles.length - 320);
+  }
+
+  exit(unit, delay = 0, slow = 1) {
     for (const i of unit) {
       const path = this.paths[i];
       const dist = path.toEdge + path.len + 0.5;
       this.v.flying[i] = 1; this.v.press[i] = 0; this.v.queued[i] = 0;
-      const dur = Math.min(900, 220 + dist * 26);
+      const dur = Math.min(900, 220 + dist * 26) * slow;
       let sparked = false;
       this.anim.add({ key: `p${i}`, dur, delay, ease: (t) => 0.4 * t + 0.6 * t * t,
         update: (t) => {
@@ -272,7 +334,7 @@ export class BoardRenderer {
     this.anim.add({ key: `p${i}`, dur: out + 300, ease: ease.linear,
       update: (t) => {
         const ms = t * (out + 300);
-        this.v.s[i] = ms < out ? ease.outCubic(ms / out) * reach : reach * (1 - ease.outBack((ms - out) / 300));
+        this.v.s[i] = Math.max(0, ms < out ? ease.outCubic(ms / out) * reach : reach * (1 - ease.outBack((ms - out) / 300)));
       },
       done: () => { this.v.s[i] = 0; } });
     this.v.queued[i] = 1; this.anim.wake();
@@ -386,14 +448,33 @@ export class BoardRenderer {
     g.lineCap = 'butt'; g.lineJoin = 'miter';
     for (let i = 0; i < L.n; i++) {
       if ((!S.alive[i] && !v.flying[i]) || v.a[i] <= 0.01) continue;
+      if (this.glides.has(i)) continue; // akan oklar en üstte çizilir
+      if (this.flameSet.has(i)) {
+        if (v.flying[i]) {
+          this.drawSnake(g, i, lw * 3.6, '#FF7A00', 0.22 * v.a[i]);
+          this.drawSnake(g, i, lw * 2.1, '#FFC21A', 0.35 * v.a[i]);
+          this.emitFlames(i, dt);
+        } else if (v.a[i] <= 0.01) this.flameSet.delete(i);
+      }
       const hinted = this.hint && (this.hint.unit.includes(i) || (this.hint.next || []).includes(i));
       if (hinted) {
         const isNext = !this.hint.unit.includes(i);
         this.drawSnake(g, i, lw * 3.4, isNext ? P.hintNext : P.hint, (isNext ? 0.25 : 0.32) + pulse * 0.25);
       }
+      if (v.warn[i] > 0) this.drawSnake(g, i, lw * 3.8, '#F2A93B', Math.min(1, v.a[i]) * (0.3 + 0.4 * Math.abs(Math.sin(v.warn[i] * Math.PI * 4))));
       if (v.flash[i] > 0) this.drawSnake(g, i, lw * 3, this.queuedColor, v.flash[i] * 0.3);
       const hitMode = (v.queued[i] > 0 || v.hit[i] > 0) && this.theme?.black && !v.flying[i];
       this.drawSnake(g, i, lw * (1 + v.press[i] * 0.35), hitMode ? '#15161A' : v.queued[i] ? this.queuedColor : this.colors[i], v.a[i], hitMode);
+    }
+
+    for (const gl of this.glides.values()) {
+      if (!S.alive[gl.i]) continue;
+      const gi = gl.i, saved = this.paths[gi], sv = v.s[gi];
+      this.paths[gi] = { pts: gl.trail, len: gl.len, toEdge: 0 }; v.s[gi] = gl.t * gl.steps;
+      g.lineCap = 'butt'; g.lineJoin = 'miter';
+      this.drawSnake(g, gi, lw * 2.8, 'rgba(0,0,0,0.16)', 1, false, true);
+      this.drawSnake(g, gi, lw, this.colors[gi], 1);
+      this.paths[gi] = saved; v.s[gi] = sv;
     }
 
     if (this.particles.length) {
@@ -403,11 +484,13 @@ export class BoardRenderer {
         p.life += dt;
         if (p.life >= p.max) { ps.splice(k, 1); continue; }
         const f = dt / 16.7;
-        p.x += p.vx * f; p.y += p.vy * f; p.vx *= 0.96; p.vy = p.vy * 0.96 + 0.35 * f;
+        p.x += p.vx * f; p.y += p.vy * f; p.vx *= 0.96;
+        if (p.fl) p.vy = p.vy * 0.97 - 0.05 * f; else p.vy = p.vy * 0.96 + 0.35 * f;
         g.globalAlpha = 1 - p.life / p.max;
         g.fillStyle = p.c;
         g.beginPath();
-        if (p.sq) g.rect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); else g.arc(p.x, p.y, p.r, 0, TAU);
+        const rr = p.fl ? p.r * (1 - 0.7 * p.life / p.max) : p.r;
+        if (p.sq) g.rect(p.x - rr, p.y - rr, rr * 2, rr * 2); else g.arc(p.x, p.y, rr, 0, TAU);
         g.fill();
       }
       g.globalAlpha = 1;
@@ -433,7 +516,7 @@ export class BoardRenderer {
       const [x, y] = at(qa);
       let [sx, sy] = this.toScreen(x, y);
       g.moveTo(sx, sy);
-      for (let k = Math.floor(qa) + 1; k < qb; k++) {
+      for (let k = Math.max(0, Math.floor(qa) + 1); k < qb && k < pts.length; k++) {
         [sx, sy] = this.toScreen(pts[k][0], pts[k][1]);
         g.lineTo(sx, sy);
       }

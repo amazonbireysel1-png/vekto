@@ -26,7 +26,7 @@ export function totalStars(save) {
 }
 
 /** Bölüm kazanıldığında çağrılır. */
-export function recordLevelWin(save, { n, stars, mistakes, ms, hints, boss, now = new Date() }) {
+export function recordLevelWin(save, { n, stars, mistakes, ms, hints, boss, mega, now = new Date() }) {
   const prev = save.levels[n];
   const first = !prev;
   const sum = { first, hints: 0, xp: 0, stars, prevStars: prev?.s || 0, milestone: null, themes: [], achievements: [], levelUp: null };
@@ -52,6 +52,12 @@ export function recordLevelWin(save, { n, stars, mistakes, ms, hints, boss, now 
   if (hints === 0) { save.stats.noHintRun++; save.stats.bestNoHintRun = Math.max(save.stats.bestNoHintRun, save.stats.noHintRun); }
   else save.stats.noHintRun = 0;
   save.stats.stars = totalStars(save);
+
+  // Alevli ok: Mega ilk kez geçilince 2 hak (üst sınır yok)
+  if (mega && first) {
+    save.flame = save.flame || { charges: 0, unlocked: false, seen: false };
+    save.flame.charges += 2; save.flame.unlocked = true; sum.flame = 2;
+  }
 
   const today = trustedToday(save, now);
   save.days[today] = (save.days[today] || 0) + 1;

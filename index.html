@@ -9,6 +9,7 @@
   <link rel="preload" href="assets-fonts-Inter-SemiBold.woff" as="font" type="font/woff" crossorigin>
   <link rel="preload" href="assets-fonts-InterDisplay-Bold.woff" as="font" type="font/woff" crossorigin>
   <link rel="preload" href="assets-logo.png" as="image">
+  <script>try{var _s=JSON.parse(localStorage.getItem("vekto.save.v2")||"{}");if(_s.settings&&_s.settings.night)document.documentElement.classList.add("night")}catch(e){}</script>
   <link rel="stylesheet" href="css-tokens.css">
   <link rel="stylesheet" href="css-app.css">
   <link rel="icon" href="assets-icon-192.png">
@@ -21,6 +22,12 @@
     #offline-guard .en{margin-top:6px;font-size:15px;color:#7C849A}
     @keyframes offline-blink{0%,100%{opacity:1}50%{opacity:.25}}
     @media (prefers-reduced-motion:reduce){#offline-guard svg{animation:none}}
+  </style>
+  <style id="rotate-style">
+    #rotate-guard{position:fixed;inset:0;z-index:2147483646;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;background:#fff;color:#1B2340;text-align:center;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none}
+    #rotate-guard svg{width:56px;height:56px}
+    #rotate-guard p{margin:0;font-size:17px;font-weight:600;line-height:1.35;max-width:360px}
+    html.landscape #rotate-guard{display:flex}
   </style>
 </head>
 <body>
@@ -37,12 +44,61 @@
     <p>Vekto'yu oynamak için internet gerekli. Bağlantı gelince oyun kaldığın yerden devam eder.</p>
     <p class="en"><b>No internet connection</b><br>An internet connection is required to play. The game will resume where you left off.</p>
   </div>
-  <noscript>Vekto için JavaScript gerekli.</noscript>
+  <div id="rotate-guard" aria-live="polite"><svg viewBox="0 0 24 24" fill="none" stroke="#7300FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg><p id="rotate-txt"></p></div>
+  <script>
+    (function () {
+      var T = { tr: 'Oynamak için telefonu dik tut', en: 'Hold your phone upright to play', es: 'Sostén el teléfono en vertical para jugar', pt: 'Segure o celular na vertical para jogar', de: 'Halte das Handy zum Spielen hochkant', fr: 'Tiens ton téléphone à la verticale pour jouer', ru: 'Держи телефон вертикально, чтобы играть', ar: 'أمسك هاتفك بشكل عمودي للعب', id: 'Pegang ponsel secara tegak untuk bermain' };
+      var lang = 'en';
+      try { var st = localStorage.getItem('vekto.lang'); var l = st || (navigator.languages && navigator.languages[0]) || navigator.language || 'en'; l = String(l).toLowerCase().split('-')[0]; if (l === 'in') l = 'id'; if (T[l]) lang = l; } catch (e) {}
+      document.getElementById('rotate-txt').textContent = T[lang];
+      var app = document.getElementById('app');
+      var coarse = window.matchMedia && matchMedia('(pointer:coarse)').matches;
+      function fit() {
+        var w = window.innerWidth, h = window.innerHeight;
+        var land = coarse && w > h;
+        document.documentElement.classList.toggle('landscape', land);
+        // Tablet (dikey): arayüz genişliğe göre büyütülür
+        var z = 1;
+        if (coarse && !land && Math.min(w, h) >= 600) z = Math.max(1, Math.min(w / 560, h / 760, 1.7));
+        app.style.zoom = z > 1.02 ? String(z) : '';
+      }
+      fit();
+      window.addEventListener('resize', fit);
+      window.addEventListener('orientationchange', fit);
+      try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(function () {}); } catch (e) {}
+    })();
+  </script>
+  <noscript>Vekto needs JavaScript. / Vekto için JavaScript gerekli.</noscript>
   <script>
     // İnternet yokken oyun oynanamasın: tam ekran uyarı, bağlantı gelince kendiliğinden kapanır.
     (function () {
       try {
         var box = document.getElementById('offline-guard');
+        // Çevrimdışı uyarısı telefonun (ya da seçilen) dilinde gösterilir
+        var TXT = {
+          tr: ['İnternet bağlantısı yok', "Vekto'yu oynamak için internet gerekli. Bağlantı gelince oyun kaldığın yerden devam eder."],
+          en: ['No internet connection', 'An internet connection is required to play. The game will resume where you left off.'],
+          es: ['Sin conexión a internet', 'Se necesita internet para jugar. El juego continuará donde lo dejaste.'],
+          pt: ['Sem conexão com a internet', 'É preciso internet para jogar. O jogo continua de onde você parou.'],
+          de: ['Keine Internetverbindung', 'Zum Spielen ist Internet nötig. Das Spiel geht dort weiter, wo du aufgehört hast.'],
+          fr: ['Pas de connexion internet', 'Une connexion internet est nécessaire pour jouer. La partie reprendra là où tu t\'es arrêté.'],
+          ru: ['Нет подключения к интернету', 'Для игры нужен интернет. Игра продолжится с того места, где ты остановился.'],
+          ar: ['لا يوجد اتصال بالإنترنت', 'تحتاج إلى الإنترنت للعب. ستكمل اللعبة من حيث توقفت.'],
+          id: ['Tidak ada koneksi internet', 'Game ini memerlukan internet. Permainan akan lanjut dari tempat terakhirmu.']
+        };
+        var lang = 'en';
+        try {
+          var sv = localStorage.getItem('vekto.lang');
+          var cands = sv ? [sv] : (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']);
+          for (var ci = 0; ci < cands.length; ci++) { var cc = String(cands[ci]).toLowerCase().split('-')[0]; if (cc === 'in') cc = 'id'; if (TXT[cc]) { lang = cc; break; } }
+        } catch (e) {}
+        try {
+          var tx = TXT[lang];
+          box.setAttribute('aria-label', tx[0]);
+          box.querySelector('h1').textContent = tx[0];
+          box.querySelector('p').textContent = tx[1];
+          var en = box.querySelector('.en'); if (en) en.style.display = 'none';
+        } catch (e) {}
         function app() { return document.getElementById('app'); }
         function online() { try { return navigator.onLine !== false; } catch (e) { return true; } }
         function sync() {

@@ -91,3 +91,14 @@ export function layoutSignature(level) {
 // Geriye dönük uyumluluk (eski mekanikler kaldırıldı)
 export function currentChain() { return Infinity; }
 export function lockRemaining() { return 0; }
+
+/** Bölümün oynarken değiştirilebilir kopyası (Mega'da oklar kayar; paylaşılan önbellek bozulmasın). */
+export function cloneLevel(level) {
+  return {
+    ...level,
+    cells: level.cells.map((c) => Int32Array.from(c)),
+    px: level.px.slice(), py: level.py.slice(),
+    mask: level.mask, pd: level.pd.slice(),
+    meta: { ...level.meta },
+  };
+}

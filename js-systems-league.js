@@ -2,6 +2,7 @@
 // Firebase (Firestore REST + anonim kimlik) üzerine gönderilir. SDK yok; yalnızca fetch.
 
 import { FIREBASE } from './js-config.js';
+import { t } from './js-i18n-index.js';
 
 const DB = () => `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents`;
 const KEY = () => FIREBASE.apiKey;
@@ -13,9 +14,9 @@ const NAME_RE = /^[\p{L}\p{N}_.]+$/u;
 /** Takma ad kontrolü; hata metni ya da null döner. */
 export function nameProblem(name) {
   const n = (name || '').trim();
-  if (n.length < NAME_MIN) return `En az ${NAME_MIN} karakter olmalı.`;
-  if (n.length > NAME_MAX) return `En fazla ${NAME_MAX} karakter olabilir.`;
-  if (!NAME_RE.test(n)) return 'Yalnızca harf, rakam, alt çizgi ve nokta kullanılabilir.';
+  if (n.length < NAME_MIN) return t('En az {n} karakter olmalı.', { n: NAME_MIN });
+  if (n.length > NAME_MAX) return t('En fazla {n} karakter olabilir.', { n: NAME_MAX });
+  if (!NAME_RE.test(n)) return t('Yalnızca harf, rakam, alt çizgi ve nokta kullanılabilir.');
   return null;
 }
 
@@ -47,13 +48,16 @@ export const TIERS = [
   { id: 'm', name: 'Usta', min: 48000, tone: 'master' },
 ];
 
+/** Kademe adı: "Bronz 1" → çevrilmiş kelime + sıra numarası. */
+export function tierName(tr) { const m = /^(\D+?)(\s*\d+)?$/.exec(tr.name); return m ? t(m[1]) + (m[2] || '') : tr.name; }
+
 /** Puana göre kademe, sıradaki kademe ve ilerleme (0–1). */
 export function tierOf(points) {
   const p = Math.max(0, points || 0);
   let i = 0;
   while (i + 1 < TIERS.length && p >= TIERS[i + 1].min) i++;
   const cur = TIERS[i], next = TIERS[i + 1] || null;
-  return { ...cur, index: i, next, progress: next ? (p - cur.min) / (next.min - cur.min) : 1, toNext: next ? next.min - p : 0 };
+  return { ...cur, name: tierName(cur), index: i, next: next && { ...next, name: tierName(next) }, progress: next ? (p - cur.min) / (next.min - cur.min) : 1, toNext: next ? next.min - p : 0 };
 }
 
 /** Puan ekler (yerel). Gönderim ayrıca, gecikmeli yapılır. */

@@ -12,6 +12,7 @@ export function defaultSave() {
     level: 1,                 // oynanacak sıradaki bölüm (açılmış en yüksek)
     levels: {},               // n → { s: yıldız, m: en az hata, t: en iyi süre(ms) }
     hints: 3,
+    flame: { charges: 0, unlocked: false, seen: false }, // Alevli ok: her Mega'dan 2 hak, hiçbir engele takılmadan çıkarır
     points: 0,                // çıkarılan her ok 1 puan (lig puanı)
     pointsTotal: 0,
     league: { uid: '', name: '', idToken: '', refreshToken: '', exp: 0, synced: -1, asked: 0 },                 // ücretsiz ipucu hakkı (önce bunlar harcanır)
@@ -26,7 +27,7 @@ export function defaultSave() {
     achievements: {},         // id → zaman damgası
     milestones: {},           // id → true
     themes: { owned: ['pattern'], active: 'pattern' },
-    settings: { sound: true, music: false, haptics: true, reducedMotion: false, blackArrows: false },
+    settings: { sound: true, music: false, haptics: true, reducedMotion: false, blackArrows: false, night: false },
     tutorials: {},
     ads: { lastInterstitial: 0, levelsSince: 0 },
   };
