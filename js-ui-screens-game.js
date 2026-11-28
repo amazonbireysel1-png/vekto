@@ -444,6 +444,7 @@ export function gameScreen(app) {
       renderer.setTheme(app.theme());
       nightBtn.innerHTML = save.settings.night ? icon.sun : icon.moon;
       nightBtn.setAttribute('aria-pressed', String(!!save.settings.night));
+      paintMode();
     }, { app });
     onTap($('[data-act="rays"]'), () => {
       if (ended) return;
@@ -506,8 +507,9 @@ export function gameScreen(app) {
     const modeBtn = $('[data-act="mode"]');
     const paintMode = () => {
       const black = !!app.save.data.settings.blackArrows;
-      modeBtn.innerHTML = (black ? icon.modeColor : icon.modeBlack) + `<span>${black ? T('Renkli oklar') : T('Siyah oklar')}</span>`;
-      modeBtn.setAttribute('aria-label', black ? T('Renkli oklara geç') : T('Siyah oklara geç'));
+      const nightNow = !!app.save.data.settings.night; // gece modunda siyah oklar yerine beyaz oklar yazar
+      modeBtn.innerHTML = (black ? icon.modeColor : icon.modeBlack) + `<span>${black ? T('Renkli oklar') : nightNow ? T('Beyaz oklar') : T('Siyah oklar')}</span>`;
+      modeBtn.setAttribute('aria-label', black ? T('Renkli oklara geç') : nightNow ? T('Beyaz oklara geç') : T('Siyah oklara geç'));
       $('[data-act="rays"]').classList.toggle('rays-color', !black); // renkli oklarda Yönler simgesi iki renkli
       flameBtn.classList.toggle('mono', black); // siyah oklarda Alevli ok da siyah-beyaz
     };
