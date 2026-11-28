@@ -96,9 +96,15 @@ export function gameScreen(app) {
       if (isDaily) return;
       wrap.querySelector('.level-flash')?.remove();
       const f = el(isMega
-        ? `<div class="level-flash mega-fire" aria-hidden="true"><div class="mf-glow"></div><div class="mf-embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="mf-text">${esc(lab.name)}</span><span class="mf-sub">${T('DİKKAT!')}<br>${T('OKLAR HAREKET EDİYOR')}</span></div>`
-        : `<div class="level-flash" aria-hidden="true">${esc(lab.name)}</div>`);
+        ? `<div class="level-flash mega-fire" aria-hidden="true"><div class="mf-glow"></div><div class="mf-embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span class="mf-text" style="--n:${Math.max(4, [...lab.name].length)}">${esc(lab.name)}</span><span class="mf-sub">${T('DİKKAT!')}<br>${T('OKLAR HAREKET EDİYOR')}</span></div>`
+        : `<div class="level-flash" aria-hidden="true"><span class="lf-text">${esc(lab.name)}</span></div>`);
       wrap.appendChild(f);
+      // Yazı hiçbir ekranda taşmasın: gerçek genişliği ölç, sığmıyorsa küçült
+      const tx = f.querySelector('.mf-text, .lf-text');
+      if (tx) {
+        const room = f.clientWidth * 0.9, w = tx.offsetWidth;
+        if (w > room && w > 0) tx.style.fontSize = Math.max(12, parseFloat(getComputedStyle(tx).fontSize) * room / w) + 'px';
+      }
       setTimeout(() => f.remove(), LABEL_MS + 100);
     };
     const start = (fresh) => {
@@ -117,11 +123,14 @@ export function gameScreen(app) {
 
     // --- Mega: oklar kayar ---
     let megaTimer = null, megaT = 0, megaNext = 0, megaBusy = false;
+    // Küçük (Mega Orta) tahtalar kısa sürede bittiği için kayma süreleri tahta boyuyla orantılı kısalır
+    const megaK = Math.min(1, Math.max(0.25, level.n / 100));
+    const megaWait = (min, spread) => Math.max(5, (min + Math.random() * spread) * megaK);
     const markers = new Map();
     const clearMarkers = () => { markers.forEach((m) => m.remove()); markers.clear(); };
     function startMega() {
       clearInterval(megaTimer); clearMarkers();
-      megaT = 0; megaBusy = false; megaNext = 18 + Math.random() * 6;
+      megaT = 0; megaBusy = false; megaNext = megaWait(18, 6);
       setTimeout(() => { if (!ended) app.toasts.show(`${icon.hint}${T('Mega: oklar yer değiştirir, gözünü açık tut')}`); }, LABEL_MS + 400);
       megaTimer = setInterval(() => {
         if (ended || session.finished || app.layers.open || megaBusy || document.hidden) return;
@@ -133,7 +142,7 @@ export function gameScreen(app) {
         setTimeout(() => {
           megaBusy = false; megaT = 0;
           // Oklar yarıya düşünce hareket aralığı uzar (30-40 sn), öncesinde 22-30 sn
-          megaNext = session.state.aliveCount <= level.n * 0.5 ? 30 + Math.random() * 10 : 22 + Math.random() * 8;
+          megaNext = session.state.aliveCount <= level.n * 0.5 ? megaWait(30, 10) : megaWait(22, 8);
           if (ended || session.finished) return;
           const r = session.megaApply(plan);
           if (!r.ok) { megaNext = 3; return; }
