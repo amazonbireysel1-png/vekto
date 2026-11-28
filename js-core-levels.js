@@ -83,7 +83,18 @@ export const DIFFICULTY_LABELS = [
   { max: 2, ...LABELS.ultra },
 ];
 export function difficultyLabel(d) { return DIFFICULTY_LABELS.find((l) => d <= l.max); }
-export function levelLabel(n) { return LABELS[kindOf(n)]; }
+/** Mega kademesi: 65'ten başlayarak Mega Orta → Mega Zor → Mega Ultra zor (21 bölümde bir gelmeye devam eder). */
+export function megaTier(n) {
+  if (kindOf(n) !== 'mega') return null;
+  const idx = Math.round((n - 65) / 21);
+  return idx < 10 ? 'orta' : idx < 21 ? 'zor' : 'ultra';
+}
+const MEGA_LABELS = {
+  orta: { name: t('Mega Orta'), tone: 'lav', key: 'mega' },
+  zor: { name: t('Mega Zor'), tone: 'lav', key: 'mega' },
+  ultra: { name: t('Mega Ultra zor'), tone: 'lav', key: 'mega' },
+};
+export function levelLabel(n) { const mt = megaTier(n); return mt ? MEGA_LABELS[mt] : LABELS[kindOf(n)]; }
 
 /** Ultra zor seviyeler "usta" sayılır (başarımlar, istatistik). */
 export function isBoss(n) { return kindOf(n) === 'ultra' || kindOf(n) === 'mega'; }
@@ -125,6 +136,7 @@ function shapeFor(n) {
   const k = KINDS[n], i = KIND_IDX[n];
   if (k === 'easy') return pick('easy', EASY_POOL, i);
   if (k === 'medium') return pick('medium', MEDIUM_POOL, i);
+  if (k === 'mega' && megaTier(n) === 'orta') return pick('megaorta', MEDIUM_POOL, i);
   return pick('tall', TALL_POOL, i);
 }
 
@@ -133,13 +145,15 @@ export function paramsFor(n) {
   const pos = kind === 'easy' ? (n <= 8 ? Math.round((n - 4) / 2) : 1 + (KIND_IDX[n] % 2)) : 2 + (KIND_IDX[n] % 3);
   const shape = shapeFor(n);
   let w, h, density, blockBias, maxLen, straight, hardness, deepen = 0;
-  if (kind === 'easy') {
+  // Mega kademesi: Orta = Orta bölüm ölçüsü, Zor = Zor bölüm ölçüsü, Ultra zor = Ultra zor ölçüsü (üstüne oklar kayar)
+  const mt = megaTier(n), pk = mt ? (mt === 'orta' ? 'medium' : mt === 'zor' ? 'hard' : 'ultra') : kind;
+  if (pk === 'easy') {
     w = 8 + Math.round(t * 4) + pos; h = Math.round(w * shapeAspect(shape));
     density = 0.78; blockBias = 0.4 + t * 0.25; maxLen = 6 + Math.round(t * 4); straight = 0.6; hardness = -1;
-  } else if (kind === 'medium') {
+  } else if (pk === 'medium') {
     w = 13 + Math.round(t * 4) + (pos - 2); h = Math.min(27, Math.round(w * shapeAspect(shape)));
     density = 0.88; blockBias = 0.7 + t * 0.25; maxLen = 10 + Math.round(t * 8); straight = 0.45; hardness = 0.5; deepen = 1500;
-  } else if (kind === 'hard') {
+  } else if (pk === 'hard') {
     // Ekrana ne enine ne boyuna sığar: sağa sola ve aşağı yukarı kaydırılır
     w = 30 + Math.round(t * 5); h = Math.round(w * (1.75 + t * 0.2));
     density = 0.93; blockBias = 0.9 + t * 0.1; maxLen = 16 + Math.round(t * 9); straight = 0.36; hardness = 0.9; deepen = 5500;
@@ -152,7 +166,7 @@ export function paramsFor(n) {
     shape, kind,
     params: {
       w, h, mask: shapeMask(shape, w, h), density, blockBias,
-      minLen: kind === 'easy' ? 3 : kind === 'medium' ? 4 : kind === 'hard' ? 6 : 8, maxLen, straight, hardness, deepen, longBias: kind === 'hard' ? 1.4 : kind === 'easy' || kind === 'medium' ? 1 : 3, attempts: kind === 'ultra' || kind === 'mega' ? 3 : 4,
+      minLen: pk === 'easy' ? 3 : pk === 'medium' ? 4 : pk === 'hard' ? 6 : 8, maxLen, straight, hardness, deepen, longBias: pk === 'hard' ? 1.4 : pk === 'easy' || pk === 'medium' ? 1 : 3, attempts: kind === 'ultra' || kind === 'mega' ? 3 : 4,
     },
     palette: Math.floor(r2.next() * PALETTES.length),
     pattern: PATTERNS[Math.floor(r2.next() * PATTERNS.length)],
@@ -201,7 +215,7 @@ export function getLevel(n) {
   }
   level.meta = {
     n, kind: 'level', shape, shapeName: shapeLabel(shape), boss: isBoss(n), difficulty: d,
-    label: levelLabel(n), scroll: isScrollLevel(n), mega: isMega(n), palette, pattern, bands: hand ? 0 : bandsFor(n), tutorial: hand?.tutorial || null,
+    label: levelLabel(n), scroll: isScrollLevel(n), mega: isMega(n), megaTier: megaTier(n), palette, pattern, bands: hand ? 0 : bandsFor(n), tutorial: hand?.tutorial || null,
     metrics: measure(level, createState(level)),
   };
   return remember(n, level);
