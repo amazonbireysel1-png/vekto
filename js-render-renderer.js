@@ -464,7 +464,7 @@ export class BoardRenderer {
       if (v.warn[i] > 0) this.drawSnake(g, i, lw * 3.8, '#F2A93B', Math.min(1, v.a[i]) * (0.3 + 0.4 * Math.abs(Math.sin(v.warn[i] * Math.PI * 4))));
       if (v.flash[i] > 0) this.drawSnake(g, i, lw * 3, this.queuedColor, v.flash[i] * 0.3);
       const hitMode = (v.queued[i] > 0 || v.hit[i] > 0) && this.theme?.black && !v.flying[i];
-      this.drawSnake(g, i, lw * (1 + v.press[i] * 0.35), hitMode ? '#15161A' : v.queued[i] ? this.queuedColor : this.colors[i], v.a[i], hitMode);
+      this.drawSnake(g, i, lw * (1 + v.press[i] * 0.35), hitMode ? (P.queued === '#ECEDEF' || document.documentElement.classList.contains('night') ? '#ECEDEF' : '#15161A') : v.queued[i] ? this.queuedColor : this.colors[i], v.a[i], hitMode);
     }
 
     for (const gl of this.glides.values()) {
@@ -536,7 +536,7 @@ export class BoardRenderer {
     if (redDash) {
       // Bir kırmızı, bir siyah: aynı yolu kırmızı kesik çizgiyle yeniden çiz
       g.strokeStyle = '#E5162B'; g.setLineDash([lw * 4.2, lw * 1.8]);
-      g.stroke(); g.setLineDash([]); g.strokeStyle = color;
+      g.stroke(); g.setLineDash([]); g.strokeStyle = '#E5162B'; g.fillStyle = '#E5162B';
     }
     // Ok başı: başın hareket yönünde üçgen
     const d = this.level.pd[i];
