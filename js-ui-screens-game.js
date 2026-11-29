@@ -305,7 +305,6 @@ export function gameScreen(app) {
       if (sum.levelUp) chips.push(`<span class="reward lav">${T('Seviye {n}', { n: sum.levelUp.to })}</span>`);
       if (sum.flame) chips.push(`<span class="reward fire">${FLAME_ICON}+${sum.flame} ${T('Alevli ok')}</span>`);
       for (const a of sum.achievements) chips.push(`<span class="reward lav">${icon.medal}${esc(a.name)}</span>`);
-      for (const th of sum.themes) chips.push(`<span class="reward">${icon.palette}${esc(T('{name} teması', { name: th.name }))}</span>`);
       chips.forEach((c, k) => { chips[k] = c.replace('class="reward', `style="animation-delay:${380 + k * 70}ms" class="reward`); });
       const last = !isDaily && level.meta.n >= MAX_LEVEL;
       const headline = isDaily ? T('Günün bulmacası çözüldü') : last ? T('Tüm seviyeler bitti') : level.meta.mega ? T('Mega geçildi') : level.meta.boss ? T('Ultra zor geçildi') : T('Tamamlandı');
