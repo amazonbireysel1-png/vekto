@@ -36,14 +36,13 @@ export function homeScreen(app) {
             <span class="txt"><b>${t('Günlük bulmaca')}</b><small>${dailyDone ? t('{d} tamamlandı, {n} günlük seri', { d: prettyDay(today), n: s.daily.streak }) : t('{d} için yeni bulmaca hazır', { d: prettyDay(today) })}</small></span>
             <span class="chev">${icon.chevron}</span>
           </button>
-          <button class="league-card tone-${tierOf(s.points).tone}" data-act="league">
-            <span class="glyph">${icon.trophy}</span>
-            <span class="txt"><b>${t('Lig')}</b><small data-tier>${tierOf(s.points).name}</small></span>
-            <span class="chev">${icon.chevron}</span>
-          </button>
           <div class="home-row">
             <button class="btn" data-act="levels">${icon.grid}<span>${t('Seviyeler')}</span></button>
-            <button class="btn" data-act="progress">${icon.chart}<span>${t('İlerleme')}</span></button>
+            <button class="league-card tone-${tierOf(s.points).tone}" data-act="league">
+              <span class="glyph">${icon.trophy}</span>
+              <span class="txt"><b>${t('Lig')}</b><small data-tier>${tierOf(s.points).name}</small></span>
+              <span class="chev">${icon.chevron}</span>
+            </button>
           </div>
         </div>
       </section>`);
@@ -54,7 +53,6 @@ export function homeScreen(app) {
     onTap($('levels'), () => app.router.go('levels'), { app });
     onTap($('league'), () => app.router.go('league'), { app });
     onTap($('league2'), () => app.router.go('league'), { app });
-    onTap($('progress'), () => app.router.go('progress'), { app });
     onTap($('settings'), () => app.router.go('settings'), { app });
 
     const off = app.save.onChange((d) => { node.querySelector('[data-hints] span').textContent = d.hints; node.querySelector('[data-pts]').textContent = fmtNum(d.points); node.querySelector('[data-tier]').textContent = tierOf(d.points).name; node.querySelector('.league-card').className = `league-card tone-${tierOf(d.points).tone}`; });
