@@ -62,7 +62,7 @@ class App {
   idle(fn) { (window.requestIdleCallback || ((f) => setTimeout(f, 200)))(fn); }
 
   theme() {
-    const t = themeById(this.save.data.themes.active);
+    const t = themeById(null); // tema seçimi kaldırıldı: herkes varsayılan temayı kullanır
     // Siyah ok modu: aynı ilerleme, yalnızca görünüm değişir
     const night = !!this.save.data.settings.night;
     if (this.save.data.settings.blackArrows) return { ...t, mono: night ? '#ECEDEF' : '#15161A', pastel: false, black: true };
