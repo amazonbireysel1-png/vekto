@@ -139,7 +139,15 @@ function shapeFor(n) {
   const k = KINDS[n], i = KIND_IDX[n];
   if (k === 'easy') return pick('easy', EASY_POOL, i);
   if (k === 'medium') return pick('medium', MEDIUM_POOL, i);
-  if (k === 'mega' && megaTier(n) === 'orta') return pick('megaorta', MEDIUM_POOL, i);
+  if (k === 'mega' && megaTier(n) === 'orta') {
+    // Komşu bölümlerle (n-1, n+1) aynı şekle denk gelirse havuzda bir sonrakine geç
+    const nb = [shapeFor(n - 1), shapeFor(n + 1)];
+    for (let j = 0; j < MEDIUM_POOL.length; j++) {
+      const s = pick('megaorta', MEDIUM_POOL, i + j);
+      if (!nb.includes(s)) return s;
+    }
+    return pick('megaorta', MEDIUM_POOL, i);
+  }
   return pick('tall', TALL_POOL, i);
 }
 
